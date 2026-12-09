@@ -18,7 +18,7 @@ import {
 } from './api.js';
 import { renderInspector } from './grammar.js';
 import { reloadBookshelf } from './library.js';
-import { hidePopover, showSelectionTranslationPopover, showWordPopover } from './popover.js';
+import { hidePopover, showLoadingPopover, showSelectionTranslationPopover, showWordPopover } from './popover.js';
 import {
   bumpLocalEncounter,
   escapeHtml,
@@ -44,6 +44,10 @@ let currentBookmarks = [];
 let epubRendition = null;
 let epubBook = null;
 let activeEpubDoc = null;
+let epubIsRtl = false;
+let epubIsVertical = false;
+let epubAutoVertReopened = false;
+let lastSelectionLookupAt = 0;
 let relocationSaveTimer = null;
 let lookupSeq = 0;
 let parallelModeActive = false;
@@ -60,6 +64,12 @@ let audioSessionToken = 0;
 
 export function getActiveBook() {
   return activeBook;
+}
+
+export function isActiveBookRtl() {
+  if (epubRendition) return epubIsRtl;
+  if (state.activeLang === 'ja' && state.settings.jaVertical === 'vertical') return true;
+  return LANGUAGES[state.activeLang]?.dir === 'rtl';
 }
 
 function getActiveBookId() {
@@ -351,10 +361,42 @@ export async function navigateBookPage(dir) {
   stopReadAloud();
   if (!activeBook) return;
   if (epubRendition) {
-    const isRtl = LANGUAGES[state.activeLang]?.dir === 'rtl';
-    if (dir === 'next') await (isRtl ? epubRendition.prev() : epubRendition.next());
-    else await (isRtl ? epubRendition.next() : epubRendition.prev());
-    if (state.settings.epubFlow !== 'paginated') {
+    const before = epubRendition.currentLocation();
+    const beforeCfi = before?.start?.cfi || '';
+    const beforeIdx = typeof before?.start?.index === 'number' ? before.start.index : -1;
+    const beforePage = before?.start?.displayed?.page || 0;
+    const beforeTotal = before?.start?.displayed?.total || 0;
+
+    if (dir === 'next') {
+      // Work around epub.js RTL pagination stalling on the final page of a spine section
+      if (epubIsRtl && beforeIdx >= 0 && beforeTotal > 0 && beforePage >= beforeTotal) {
+        const nextSection = epubBook?.spine?.get(beforeIdx + 1);
+        if (nextSection) {
+          await epubRendition.display(nextSection.href);
+          return;
+        }
+      }
+      await epubRendition.next();
+      const after = epubRendition.currentLocation();
+      if (after?.start?.cfi === beforeCfi && beforeIdx >= 0) {
+        const nextSection = epubBook?.spine?.get(beforeIdx + 1);
+        if (nextSection) {
+          await epubRendition.display(nextSection.href);
+        } else {
+          toast('You reached the end of the book');
+        }
+      }
+    } else {
+      await epubRendition.prev();
+      const after = epubRendition.currentLocation();
+      if (after?.start?.cfi === beforeCfi && beforeIdx > 0) {
+        const prevSection = epubBook?.spine?.get(beforeIdx - 1);
+        if (prevSection) {
+          await epubRendition.display(prevSection.href);
+        }
+      }
+    }
+    if (state.settings.epubFlow !== 'paginated' && !epubIsVertical) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     return;
@@ -370,7 +412,11 @@ export async function navigateBookPage(dir) {
 }
 
 export async function reopenActiveEpubWithFlow() {
-  if (!activeBook || activeBook.format !== 'epub') return;
+  if (!activeBook) return;
+  if (activeBook.format !== 'epub') {
+    applyReaderStyles();
+    return;
+  }
   const cfi = epubRendition?.currentLocation()?.start?.cfi || activeBook.lastCfi || '';
   activeBook = { ...activeBook, lastCfi: cfi };
   await openBook(activeBook);
@@ -393,11 +439,16 @@ function updateReaderLocationUI(pageNum, totalPages, pct) {
 
   const rounded = Math.round(pct || 0);
   if (locEl) {
-    locEl.textContent = activeBook?.format === 'pdf'
-      ? `Page ${pageNum} of ${totalPages} · ${rounded}%`
-      : activeBook?.format === 'epub'
-        ? `${rounded}% read`
-        : `${LANGUAGES[state.activeLang].name} Story`;
+    if (activeBook?.format === 'pdf') {
+      locEl.textContent = `Page ${pageNum} of ${totalPages} · ${rounded}%`;
+    } else if (activeBook?.format === 'epub') {
+      const dirTag = epubIsVertical ? ' · 縦書き RTL' : (epubIsRtl ? ' · RTL' : '');
+      locEl.textContent = totalPages > 1
+        ? `Page ${pageNum} of ${totalPages} · ${rounded}%${dirTag}`
+        : `${rounded}% read${dirTag}`;
+    } else {
+      locEl.textContent = `${LANGUAGES[state.activeLang].name} Story`;
+    }
   }
   if (pageInput) {
     pageInput.value = String(pageNum);
@@ -409,11 +460,48 @@ function updateReaderLocationUI(pageNum, totalPages, pct) {
 
   const prevBtn = document.querySelector('#page-prev-btn');
   const nextBtn = document.querySelector('#page-next-btn');
+  const chapNav = document.querySelector('#epub-chapter-nav');
+  const chapPrev = document.querySelector('#epub-chap-prev');
+  const chapNext = document.querySelector('#epub-chap-next');
   const jumpWrap = document.querySelector('#page-jump-wrap');
   const showPaging = activeBook && (activeBook.format === 'pdf' || activeBook.format === 'epub');
-  if (prevBtn) prevBtn.hidden = !showPaging;
-  if (nextBtn) nextBtn.hidden = !showPaging;
+  const rtlBook = isActiveBookRtl();
+  const isPaginatedEpub = activeBook?.format === 'epub' && (state.settings.epubFlow === 'paginated' || epubIsVertical);
+
+  if (prevBtn) {
+    prevBtn.hidden = !showPaging;
+    prevBtn.textContent = rtlBook ? 'Prev →' : '← Prev';
+  }
+  if (nextBtn) {
+    nextBtn.hidden = !showPaging;
+    nextBtn.textContent = rtlBook ? '← Next' : 'Next →';
+  }
+  if (chapNav) chapNav.classList.toggle('rtl-nav', rtlBook);
+  if (chapPrev) {
+    chapPrev.textContent = rtlBook
+      ? (isPaginatedEpub ? 'Previous Page →' : 'Previous Section →')
+      : (isPaginatedEpub ? '← Previous Page' : '← Previous Page / Section');
+  }
+  if (chapNext) {
+    chapNext.textContent = rtlBook
+      ? (isPaginatedEpub ? '← Next Page' : '← Next Section')
+      : (isPaginatedEpub ? 'Next Page →' : 'Next Page / Section →');
+  }
   if (jumpWrap) jumpWrap.hidden = activeBook?.format !== 'pdf';
+
+  const flowQuick = document.querySelector('#epub-flow-quick');
+  if (flowQuick) {
+    flowQuick.hidden = activeBook?.format !== 'epub' || epubIsVertical;
+    flowQuick.textContent = state.settings.epubFlow === 'paginated' ? '📜 Scroll' : '📄 Pages';
+    flowQuick.classList.toggle('active', state.settings.epubFlow === 'paginated');
+  }
+  const jaVertQuick = document.querySelector('#ja-vertical-quick');
+  if (jaVertQuick) {
+    jaVertQuick.hidden = state.activeLang !== 'ja';
+    const vertOn = epubRendition ? epubIsVertical : state.settings.jaVertical === 'vertical';
+    jaVertQuick.textContent = vertOn ? '横 Horizontal' : '縦 Vertical';
+    jaVertQuick.classList.toggle('active', vertOn);
+  }
 
   updateBookmarkRibbonState();
 }
@@ -680,6 +768,7 @@ function applyReaderStyles() {
   content.dir = cfg.dir;
   content.classList.remove('font-es', 'font-fr', 'font-la', 'font-zh', 'font-ar', 'font-ja');
   content.classList.add(cfg.fontClass);
+  content.classList.toggle('ja-vertical', state.activeLang === 'ja' && state.settings.jaVertical === 'vertical');
   content.style.fontSize = `${state.settings.fontSize}px`;
   content.style.lineHeight = String(state.settings.lineHeight);
   content.classList.toggle('show-highlights', Boolean(state.settings.showHighlights));
@@ -705,15 +794,35 @@ export function syncEpubThemeAndFont() {
     ja: "'Noto Serif JP', 'Yu Mincho', serif",
     ar: "'Amiri', 'Traditional Arabic', serif",
   };
+
+  const bodyRules = {
+    background: `${pal.bg} !important`,
+    color: `${pal.fg} !important`,
+    'font-family': `${fontMap[cfg.code] || fontMap.es} !important`,
+    'line-height': `${state.settings.lineHeight} !important`,
+    padding: '16px 20px !important',
+  };
+  const htmlRules = {
+    background: `${pal.bg} !important`,
+  };
+
+  if (epubIsVertical) {
+    htmlRules['writing-mode'] = 'vertical-rl !important';
+    htmlRules['-webkit-writing-mode'] = 'vertical-rl !important';
+    bodyRules['writing-mode'] = 'vertical-rl !important';
+    bodyRules['-webkit-writing-mode'] = 'vertical-rl !important';
+    bodyRules['text-orientation'] = 'mixed !important';
+  } else if (cfg.code === 'ja' && state.settings.jaVertical === 'horizontal') {
+    htmlRules['writing-mode'] = 'horizontal-tb !important';
+    bodyRules['writing-mode'] = 'horizontal-tb !important';
+    bodyRules.direction = 'ltr !important';
+  } else if (!epubIsRtl) {
+    bodyRules.direction = `${cfg.dir} !important`;
+  }
+
   epubRendition.themes.default({
-    body: {
-      background: `${pal.bg} !important`,
-      color: `${pal.fg} !important`,
-      'font-family': `${fontMap[cfg.code] || fontMap.es} !important`,
-      'line-height': `${state.settings.lineHeight} !important`,
-      direction: `${cfg.dir} !important`,
-      padding: '12px 16px !important',
-    },
+    html: htmlRules,
+    body: bodyRules,
     'p, span, div, li': { color: `${pal.fg} !important` },
   });
   epubRendition.themes.fontSize(`${state.settings.fontSize}px`);
@@ -792,11 +901,47 @@ function buildWordElement(tok, lang, sentenceText) {
 
   span.addEventListener('click', ev => {
     ev.stopPropagation();
+    if (performance.now() - lastSelectionLookupAt < 260) return;
     const sel = window.getSelection();
-    if (sel && !sel.isCollapsed && sel.toString().trim().length >= 3) return;
-    handleWordClick(tok.text, sentenceText, span.getBoundingClientRect(), span);
+    if (sel && !sel.isCollapsed && sel.toString().trim().length >= 1) return;
+    let query = tok.text;
+    if ((lang === 'ja' || lang === 'zh') && tok.text.length > 1 && document.caretRangeFromPoint) {
+      const r = document.caretRangeFromPoint(ev.clientX, ev.clientY);
+      if (r && r.startContainer.nodeType === 3 && !r.startContainer.parentElement?.closest('rt')) {
+        const t = r.startContainer.textContent || '';
+        const off = r.startOffset;
+        const ch = (off < t.length && /[\u4E00-\u9FFF\u3400-\u4DBF]/.test(t[off])) ? t[off]
+          : (off > 0 && /[\u4E00-\u9FFF\u3400-\u4DBF]/.test(t[off - 1])) ? t[off - 1] : '';
+        if (ch) query = ch;
+      }
+    }
+    handleWordClick(query, sentenceText, span.getBoundingClientRect(), span);
   });
   return span;
+}
+
+function handleTextSelection(rawText, rect, blockText = '') {
+  const lang = state.activeLang;
+  const isCjk = lang === 'zh' || lang === 'ja';
+  const cleaned = isCjk
+    ? String(rawText || '').replace(/\s+/g, '').trim()
+    : String(rawText || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return false;
+
+  lastSelectionLookupAt = performance.now();
+  const hasSentencePunct = /[。！？.!?]/.test(cleaned);
+  const wordCount = cleaned.split(/\s+/).filter(Boolean).length;
+  const isDictSelection = isCjk
+    ? (cleaned.length >= 1 && cleaned.length <= 12 && !hasSentencePunct)
+    : (wordCount >= 1 && wordCount <= 3 && cleaned.length <= 32 && !hasSentencePunct);
+
+  if (isDictSelection) {
+    const sentence = blockText ? extractSentenceAround(blockText, cleaned) : cleaned;
+    handleWordClick(cleaned, sentence, rect, null);
+  } else {
+    showSelectionTranslationPopover(rect, cleaned, lang);
+  }
+  return true;
 }
 
 async function handleWordClick(word, sentence, rect, activeSpan = null) {
@@ -805,13 +950,18 @@ async function handleWordClick(word, sentence, rect, activeSpan = null) {
   document.querySelectorAll('#book-content .word.looked-up').forEach(el => el.classList.remove('looked-up'));
   if (activeSpan) activeSpan.classList.add('looked-up');
 
+  const loadTimer = rect ? setTimeout(() => {
+    if (reqId === lookupSeq) showLoadingPopover(rect, word, lang);
+  }, 55) : null;
+
   try {
     const data = await lookupWord(lang, word, sentence);
+    if (loadTimer) clearTimeout(loadTimer);
     if (reqId !== lookupSeq) return;
     const lemma = data.lemma || word;
     document.querySelectorAll(`#book-content .word[data-lemma="${CSS.escape(lemma)}"]`).forEach(el => el.classList.add('looked-up'));
 
-    // Check previous encounter count BEFORE incrementing so 1st click shows meaning & 2nd+ asks you to recall!
+    // Check previous encounter count BEFORE incrementing so 1st click shows meaning & 2nd+ asks you to recall
     const previousEncounters = bumpLocalEncounter(lang, lemma);
     recordServerEncounter(lang, lemma).catch(() => {});
 
@@ -831,6 +981,7 @@ async function handleWordClick(word, sentence, rect, activeSpan = null) {
       });
     }
   } catch (err) {
+    if (loadTimer) clearTimeout(loadTimer);
     toast(`Lookup error: ${err.message}`);
   }
 }
@@ -892,6 +1043,9 @@ function destroyEpub() {
   }
   epubBook = null;
   activeEpubDoc = null;
+  epubIsRtl = false;
+  epubIsVertical = false;
+  epubAutoVertReopened = false;
   parallelModeActive = false;
   pdfOriginalMode = false;
   document.querySelector('#parallel-toggle')?.classList.remove('active');
@@ -1082,28 +1236,49 @@ async function handleEpubClick(doc, iframeEl, event) {
   let wordEnd = offset;
 
   if (lang === 'zh' || lang === 'ja') {
-    const winStart = Math.max(0, offset - 10);
-    const winEnd = Math.min(text.length, offset + 12);
-    const snippet = text.slice(winStart, winEnd);
-    const relOffset = offset - winStart;
-    try {
-      const seg = await segmentText(lang, snippet);
-      let cursor = 0;
-      for (const tok of seg.tokens || []) {
-        const end = cursor + tok.text.length;
-        if (relOffset >= cursor && relOffset <= end && tok.isWord) {
-          clickedWord = tok.text;
-          wordStart = winStart + cursor;
-          wordEnd = winStart + end;
-          break;
+    const cjkCharRe = /[\u4E00-\u9FFF\u3400-\u4DBF々]/;
+    const hitCharAt = idx => {
+      if (idx < 0 || idx >= text.length) return null;
+      const r = doc.createRange();
+      r.setStart(textNode, idx);
+      r.setEnd(textNode, idx + 1);
+      const hit = [...r.getClientRects()].find(
+        rc => rc.width > 0 && rc.height > 0 &&
+          event.clientX >= rc.left - 2 && event.clientX <= rc.right + 2 &&
+          event.clientY >= rc.top - 2 && event.clientY <= rc.bottom + 2
+      );
+      return hit ? { idx, ch: text[idx] } : null;
+    };
+    const exactChar = hitCharAt(offset) || hitCharAt(offset - 1);
+    if (exactChar && cjkCharRe.test(exactChar.ch)) {
+      // Single kanji/hanzi click -> instant lookup of that exact character (highlight XY for compounds)
+      clickedWord = exactChar.ch;
+      wordStart = exactChar.idx;
+      wordEnd = exactChar.idx + 1;
+    } else {
+      const winStart = Math.max(0, offset - 10);
+      const winEnd = Math.min(text.length, offset + 12);
+      const snippet = text.slice(winStart, winEnd);
+      const relOffset = offset - winStart;
+      try {
+        const seg = await segmentText(lang, snippet);
+        let cursor = 0;
+        for (const tok of seg.tokens || []) {
+          const end = cursor + tok.text.length;
+          if (relOffset >= cursor && relOffset <= end && tok.isWord) {
+            clickedWord = tok.text;
+            wordStart = winStart + cursor;
+            wordEnd = winStart + end;
+            break;
+          }
+          cursor = end;
         }
-        cursor = end;
+      } catch {}
+      if (!clickedWord && exactChar) {
+        clickedWord = exactChar.ch;
+        wordStart = exactChar.idx;
+        wordEnd = exactChar.idx + 1;
       }
-    } catch {}
-    if (!clickedWord && offset < text.length) {
-      clickedWord = text[offset] || '';
-      wordStart = offset;
-      wordEnd = Math.min(text.length, offset + 1);
     }
   } else {
     const left = text.slice(0, offset).match(/[\p{L}\p{M}'’-]+$/u)?.[0] || '';
@@ -1206,11 +1381,6 @@ export async function openBook(book) {
 
   if (book.format === 'epub') {
     const content = document.querySelector('#book-content');
-    const isScrolled = state.settings.epubFlow !== 'paginated';
-    content.classList.add('epub-mode', isScrolled ? 'epub-scrolled' : 'epub-paginated');
-    content.classList.remove(isScrolled ? 'epub-paginated' : 'epub-scrolled');
-    const epubNav = document.querySelector('#epub-chapter-nav');
-    if (epubNav) epubNav.hidden = !isScrolled;
     content.innerHTML = '<div class="reader-empty"><strong>Opening your EPUB…</strong></div>';
     if (!window.ePub) {
       content.innerHTML = '<div class="reader-empty"><strong>epub.js failed to load</strong><span>Check your internet connection.</span></div>';
@@ -1222,25 +1392,54 @@ export async function openBook(book) {
       await epubBook.open(buffer, 'binary');
       epubBook.locations.generate(1200).catch(() => {});
 
-      const renderOpts = isScrolled
-        ? { width: '100%', flow: 'scrolled-doc', manager: 'default' }
-        : { width: '100%', height: '100%', flow: 'paginated', spread: 'none' };
+      const metaDir = (epubBook.packaging?.metadata?.direction || '').toLowerCase();
+      const jaPref = state.settings.jaVertical || 'auto';
+      epubIsVertical = state.activeLang === 'ja' && (jaPref === 'vertical' || (jaPref === 'auto' && metaDir === 'rtl'));
+      epubIsRtl = epubIsVertical || metaDir === 'rtl' || LANGUAGES[state.activeLang]?.dir === 'rtl';
+
+      // Vertical RTL Japanese books MUST paginate horizontally RTL (scrolled-doc breaks vertical-rl!)
+      const isPaginated = state.settings.epubFlow === 'paginated' || epubIsVertical;
+      content.classList.add('epub-mode');
+      content.classList.toggle('epub-scrolled', !isPaginated);
+      content.classList.toggle('epub-paginated', isPaginated);
+      content.classList.toggle('epub-vertical-rtl', epubIsVertical);
+      const epubNav = document.querySelector('#epub-chapter-nav');
+      if (epubNav) epubNav.hidden = false;
+
+      const renderOpts = isPaginated
+        ? { width: '100%', height: '100%', flow: 'paginated', spread: 'none' }
+        : { width: '100%', flow: 'scrolled-doc', manager: 'default' };
       epubRendition = epubBook.renderTo(content, renderOpts);
       let wheelLock = 0;
       epubRendition.on('rendered', (_, view) => {
         content.querySelector('.reader-empty')?.remove();
         activeEpubDoc = view.document;
+
+        // Auto-detect vertical-rl CSS in Japanese EPUBs that omitted package direction="rtl"
+        if (state.activeLang === 'ja' && (state.settings.jaVertical || 'auto') === 'auto' && !epubIsVertical && !epubAutoVertReopened) {
+          try {
+            const win = view.document.defaultView;
+            const wm = (win?.getComputedStyle(view.document.documentElement)?.writingMode || '') + ' '
+              + (win?.getComputedStyle(view.document.body)?.writingMode || '');
+            if (wm.includes('vertical')) {
+              epubAutoVertReopened = true;
+              state.settings.jaVertical = 'vertical';
+              reopenActiveEpubWithFlow();
+              return;
+            }
+          } catch {}
+        }
+
         syncEpubThemeAndFont();
         const iframe = view.iframe || content.querySelector('iframe');
-        // In paginated mode only, let mouse wheel flip pages cleanly;
-        // in scrolled mode, let the browser's native GPU compositor scroll .epub-container at 60/120fps!
-        if (state.settings.epubFlow === 'paginated') {
+        if (isPaginated) {
           view.document.addEventListener('wheel', ev => {
             const now = performance.now();
-            if (Math.abs(ev.deltaY) > 25 && now - wheelLock > 260) {
+            const delta = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+            if (Math.abs(delta) > 22 && now - wheelLock > 240) {
               ev.preventDefault();
               wheelLock = now;
-              navigateBookPage(ev.deltaY > 0 ? 'next' : 'prev');
+              navigateBookPage(delta > 0 ? 'next' : 'prev');
             }
           }, { passive: false });
         }
@@ -1248,21 +1447,25 @@ export async function openBook(book) {
           if (!iframe) return;
           const sel = view.document.getSelection();
           if (!sel || sel.isCollapsed || !sel.rangeCount) return;
-          const txt = sel.toString().replace(/\s+/g, ' ').trim();
-          const lang = state.activeLang;
-          const isMulti = (lang === 'zh' || lang === 'ja') ? txt.length >= 3 : /\s/.test(txt);
-          if (!isMulti || txt.length < 3) return;
-          const r = sel.getRangeAt(0).getBoundingClientRect();
+          const range = sel.getRangeAt(0);
+          const frag = range.cloneContents();
+          frag.querySelectorAll('rt').forEach(el => el.remove());
+          const txt = (frag.textContent || '').trim();
+          if (!txt) return;
+          const r = range.getBoundingClientRect();
+          if (!r || (r.width === 0 && r.height === 0)) return;
           const ir = iframe.getBoundingClientRect();
-          showSelectionTranslationPopover({
+          const blockText = range.startContainer?.parentElement?.innerText || '';
+          handleTextSelection(txt, {
             left: ir.left + r.left, right: ir.left + r.right,
             top: ir.top + r.top, bottom: ir.top + r.bottom,
             width: r.width, height: r.height,
-          }, txt, lang);
+          }, blockText);
         });
         view.document.addEventListener('click', ev => {
+          if (performance.now() - lastSelectionLookupAt < 260) return;
           const sel = view.document.getSelection();
-          if (sel && !sel.isCollapsed && sel.toString().trim().length >= 3) return;
+          if (sel && !sel.isCollapsed && sel.toString().trim().length >= 1) return;
           if (iframe) handleEpubClick(view.document, iframe, ev);
         });
       });
@@ -1309,7 +1512,7 @@ export async function openBook(book) {
   await loadPdfOrTextPage(book.currentPage || 1);
 }
 
-// Drag-select / highlight-to-translate for PDF & Story text mode
+// Highlight-to-lookup (single kanji/word or compound XY) and phrase translation for PDF & Story text mode
 document.addEventListener('mouseup', () => {
   const content = document.querySelector('#book-content');
   if (!content || content.classList.contains('epub-mode')) return;
@@ -1319,10 +1522,12 @@ document.addEventListener('mouseup', () => {
   if (!content.contains(range.commonAncestorContainer)) return;
   const frag = range.cloneContents();
   frag.querySelectorAll('rt, .sentence-tools, .inline-translation').forEach(el => el.remove());
-  const selected = (frag.textContent || '').replace(/\s+/g, ' ').trim();
-  const lang = state.activeLang;
-  const isMulti = (lang === 'zh' || lang === 'ja') ? selected.length >= 3 : /\s/.test(selected);
-  if (!isMulti || selected.length < 3) return;
+  const selected = (frag.textContent || '').trim();
+  if (!selected) return;
   const rect = range.getBoundingClientRect();
-  if (rect.width > 0 || rect.height > 0) showSelectionTranslationPopover(rect, selected, lang);
+  if (rect.width > 0 || rect.height > 0) {
+    const unit = range.startContainer?.parentElement?.closest?.('.sentence-unit');
+    const blockText = unit?.dataset?.sentence || range.startContainer?.parentElement?.innerText || '';
+    handleTextSelection(selected, rect, blockText);
+  }
 });

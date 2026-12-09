@@ -6,6 +6,7 @@ import { getLibraryBooks, initBookshelf, reloadBookshelf } from './library.js';
 import { getActivePopoverState, hidePopover, revealActivePopoverMeaning } from './popover.js';
 import {
   getActiveBook,
+  isActiveBookRtl,
   jumpToPage,
   markCurrentPageKnown,
   navigateBookPage,
@@ -56,11 +57,13 @@ function switchView(viewName) {
 function updateReadingAidControls() {
   const lang = state.activeLang;
   const furiWrap = document.querySelector('#ctrl-furigana-wrap');
+  const jaDirWrap = document.querySelector('#ctrl-ja-dir-wrap');
   const pyWrap = document.querySelector('#ctrl-pinyin-wrap');
   const toneWrap = document.querySelector('#ctrl-tone-wrap');
   const rtlBadge = document.querySelector('#ctrl-rtl-badge');
 
   if (furiWrap) furiWrap.hidden = lang !== 'ja';
+  if (jaDirWrap) jaDirWrap.hidden = lang !== 'ja';
   if (pyWrap) pyWrap.hidden = lang !== 'zh';
   if (toneWrap) toneWrap.hidden = lang !== 'zh';
   if (rtlBadge) rtlBadge.hidden = lang !== 'ar';
@@ -68,6 +71,7 @@ function updateReadingAidControls() {
   const setVal = (sel, val) => { const el = document.querySelector(sel); if (el) el.value = val; };
   const setChk = (sel, val) => { const el = document.querySelector(sel); if (el) el.checked = Boolean(val); };
   setVal('#furigana-select', state.settings.furiganaMode);
+  setVal('#ja-vertical-select', state.settings.jaVertical || 'auto');
   setVal('#pinyin-select', state.settings.pinyinMode);
   setVal('#epub-flow-select', state.settings.epubFlow || 'scrolled');
   setChk('#tone-colors-toggle', state.settings.toneColors);
@@ -282,8 +286,9 @@ function initKeyboardShortcuts() {
     }
 
     if (!document.querySelector('#view-reader').hidden) {
-      if (ev.key === 'ArrowRight') { ev.preventDefault(); navigateBookPage('next'); }
-      if (ev.key === 'ArrowLeft') { ev.preventDefault(); navigateBookPage('prev'); }
+      const rtl = isActiveBookRtl();
+      if (ev.key === 'ArrowRight') { ev.preventDefault(); navigateBookPage(rtl ? 'prev' : 'next'); }
+      if (ev.key === 'ArrowLeft') { ev.preventDefault(); navigateBookPage(rtl ? 'next' : 'prev'); }
     }
   });
 }
@@ -350,11 +355,34 @@ async function boot() {
 
   // Display / Reading Aids controls
   document.querySelector('#furigana-select')?.addEventListener('change', ev => { state.settings.furiganaMode = ev.target.value; saveState(); refreshWordDecorations(); });
+  document.querySelector('#ja-vertical-select')?.addEventListener('change', async ev => {
+    state.settings.jaVertical = ev.target.value;
+    saveState();
+    await reopenActiveEpubWithFlow();
+    updateReadingAidControls();
+  });
+  document.querySelector('#ja-vertical-quick')?.addEventListener('click', async () => {
+    const next = state.settings.jaVertical === 'vertical' ? 'horizontal' : 'vertical';
+    state.settings.jaVertical = next;
+    saveState();
+    await reopenActiveEpubWithFlow();
+    updateReadingAidControls();
+    toast(next === 'vertical' ? '縦書き Vertical (RTL) mode' : '横書き Horizontal mode');
+  });
+  document.querySelector('#epub-flow-quick')?.addEventListener('click', async () => {
+    const next = state.settings.epubFlow === 'paginated' ? 'scrolled' : 'paginated';
+    state.settings.epubFlow = next;
+    saveState();
+    await reopenActiveEpubWithFlow();
+    updateReadingAidControls();
+    toast(next === 'paginated' ? 'Paginated page-by-page mode' : 'Continuous scroll mode');
+  });
   document.querySelector('#pinyin-select')?.addEventListener('change', ev => { state.settings.pinyinMode = ev.target.value; saveState(); refreshWordDecorations(); });
   document.querySelector('#epub-flow-select')?.addEventListener('change', async ev => {
     state.settings.epubFlow = ev.target.value;
     saveState();
     await reopenActiveEpubWithFlow();
+    updateReadingAidControls();
   });
   document.querySelector('#tone-colors-toggle')?.addEventListener('change', ev => { state.settings.toneColors = ev.target.checked; saveState(); refreshWordDecorations(); });
   document.querySelector('#highlights-toggle')?.addEventListener('change', ev => { state.settings.showHighlights = ev.target.checked; saveState(); refreshWordDecorations(); });

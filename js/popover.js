@@ -27,6 +27,27 @@ export function revealActivePopoverMeaning() {
   if (btn && !btn.hidden) btn.click();
 }
 
+export function showLoadingPopover(anchorRect, word, lang = state.activeLang) {
+  const pop = document.querySelector('#word-popover');
+  if (!pop || !anchorRect) return;
+  pop.innerHTML = `
+    <div class="pop-top">
+      <div class="pop-title-block">
+        <div class="pop-word-row">
+          <strong class="pop-word ${lang === 'ar' ? 'rtl-text' : ''}">${escapeHtml(word)}</strong>
+        </div>
+      </div>
+      <div class="pop-top-btns">
+        <button type="button" class="icon-btn" id="pop-close" title="Close (Esc)">×</button>
+      </div>
+    </div>
+    <p class="meaning-muted" style="margin:4px 0 0;">Looking up…</p>
+  `;
+  pop.hidden = false;
+  pop.querySelector('#pop-close').onclick = hidePopover;
+  positionPopover(pop, anchorRect, 340);
+}
+
 function positionPopover(pop, anchorRect, maxWidth = 410) {
   const popWidth = Math.min(maxWidth, window.innerWidth - 20);
   pop.style.width = `${popWidth}px`;

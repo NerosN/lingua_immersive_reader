@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+from .db import get_app_root
+
+ROOT = get_app_root()
 AUDIO_CACHE_DIR = Path(os.environ.get("LINGUA_AUDIO_CACHE_DIR", str(ROOT / "data" / "audio_cache")))
 
 VOICE_CATALOG: dict[str, list[dict[str, str]]] = {

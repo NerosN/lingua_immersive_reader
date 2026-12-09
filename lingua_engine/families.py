@@ -277,71 +277,68 @@ def lookup_word_family(lang: str, key: str, limit: int = 18) -> dict[str, Any]:
     items: list[dict[str, Any]] = []
     seen_heads: set[str] = set()
 
-    try:
-        if lang in ("zh", "ja"):
+    if lang in ("zh", "ja"):
+        rows = conn.execute(
+            """
+            SELECT headword, reading, pos, meanings_json, freq
+            FROM entries
+            WHERE lang = ? AND headword LIKE ?
+            ORDER BY freq DESC, length(headword) ASC
+            LIMIT ?
+            """,
+            (lang, f"%{clean_key}%", limit * 3),
+        ).fetchall()
+    elif lang == "ar":
+        # Arabic root pattern: r1 ... r2 ... r3 in order (classic Semitic consonantal root match!)
+        bare = re.sub(r"[^\u0621-\u064A]", "", clean_key)
+        if len(bare) == 3:
+            like_pat = f"%{bare[0]}%{bare[1]}%{bare[2]}%"
             rows = conn.execute(
                 """
-                SELECT headword, reading, pos, meanings_json, freq
+                SELECT headword, reading, pos, meanings_json, freq, normalized
                 FROM entries
-                WHERE lang = ? AND headword LIKE ?
-                ORDER BY freq DESC, length(headword) ASC
-                LIMIT ?
-                """,
-                (lang, f"%{clean_key}%", limit * 3),
-            ).fetchall()
-        elif lang == "ar":
-            # Arabic root pattern: r1 ... r2 ... r3 in order (classic Semitic consonantal root match!)
-            bare = re.sub(r"[^\u0621-\u064A]", "", clean_key)
-            if len(bare) == 3:
-                like_pat = f"%{bare[0]}%{bare[1]}%{bare[2]}%"
-                rows = conn.execute(
-                    """
-                    SELECT headword, reading, pos, meanings_json, freq, normalized
-                    FROM entries
-                    WHERE lang = 'ar' AND normalized LIKE ? AND length(normalized) <= 8
-                    ORDER BY freq DESC, length(normalized) ASC
-                    LIMIT ?
-                    """,
-                    (like_pat, limit * 4),
-                ).fetchall()
-            else:
-                rows = []
-        else:
-            # Spanish / French / Latin stem family
-            stem = clean_key.casefold()
-            rows = conn.execute(
-                """
-                SELECT headword, reading, pos, meanings_json, freq
-                FROM entries
-                WHERE lang = ? AND normalized LIKE ? AND length(normalized) <= 18
+                WHERE lang = 'ar' AND normalized LIKE ? AND length(normalized) <= 8
                 ORDER BY freq DESC, length(normalized) ASC
                 LIMIT ?
                 """,
-                (lang, f"{stem}%", limit * 3),
+                (like_pat, limit * 4),
             ).fetchall()
+        else:
+            rows = []
+    else:
+        # Spanish / French / Latin stem family
+        stem = clean_key.casefold()
+        rows = conn.execute(
+            """
+            SELECT headword, reading, pos, meanings_json, freq
+            FROM entries
+            WHERE lang = ? AND normalized LIKE ? AND length(normalized) <= 18
+            ORDER BY freq DESC, length(normalized) ASC
+            LIMIT ?
+            """,
+            (lang, f"{stem}%", limit * 3),
+        ).fetchall()
 
-        for r in rows:
-            head = r["headword"]
-            if head in seen_heads:
-                continue
-            try:
-                meanings = json.loads(r["meanings_json"])
-            except Exception:
-                meanings = []
-            if not meanings:
-                continue
-            seen_heads.add(head)
-            items.append({
-                "headword": head,
-                "reading": r["reading"] or "",
-                "pos": r["pos"] or "",
-                "meaning": "; ".join(meanings[:2]),
-                "freq": int(r["freq"] or 0),
-            })
-            if len(items) >= limit:
-                break
-    finally:
-        conn.close()
+    for r in rows:
+        head = r["headword"]
+        if head in seen_heads:
+            continue
+        try:
+            meanings = json.loads(r["meanings_json"])
+        except Exception:
+            meanings = []
+        if not meanings:
+            continue
+        seen_heads.add(head)
+        items.append({
+            "headword": head,
+            "reading": r["reading"] or "",
+            "pos": r["pos"] or "",
+            "meaning": "; ".join(meanings[:2]),
+            "freq": int(r["freq"] or 0),
+        })
+        if len(items) >= limit:
+            break
 
     return {
         "lang": lang,

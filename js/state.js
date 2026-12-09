@@ -111,6 +111,7 @@ state.settings.showHighlights ??= true;
 state.settings.recallOnRepeat ??= true;
 state.settings.autoTranslateSentence ??= false;
 state.settings.epubFlow ??= 'scrolled';
+state.settings.jaVertical ??= 'auto';      // auto | vertical | horizontal
 state.settings.furiganaMode ??= 'unknown'; // off | unknown | all
 state.settings.pinyinMode ??= 'unknown';   // off | unknown | all
 state.settings.toneColors ??= true;

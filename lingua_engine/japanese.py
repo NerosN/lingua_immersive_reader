@@ -358,54 +358,58 @@ JP_PATTERNS = [
 
 
 def lookup_japanese(word: str, sentence: str = "") -> dict[str, Any]:
-    tagger = _tagger()
-    lemma = word
+    clean = word.strip()
+    lemma = clean
     reading = ""
     c_type = ""
     pos_label = ""
     deinflection: list[dict[str, str]] = []
 
-    if tagger is not None:
-        nodes = list(tagger(word))
-        if nodes:
-            first = nodes[0]
-            ff = first.feature
-            lemma = (getattr(ff, "lemma", None) or first.surface).split("-", 1)[0]
-            c_type = getattr(ff, "cType", "") or ""
-            pos_label = _pos_label_ja(getattr(ff, "pos1", "") or "", getattr(ff, "pos2", "") or "")
-            reading = "".join(kata_to_hira(getattr(n.feature, "kana", None) or "") or n.surface for n in nodes)
-            if len(nodes) > 1:
-                deinflection.append({
-                    "part": first.surface,
-                    "base": lemma,
-                    "label": f"Root ({pos_label})",
-                    "explanation": f"Base dictionary form: {lemma}",
-                })
-                for aux in nodes[1:]:
-                    af = aux.feature
-                    alemma = (getattr(af, "lemma", None) or aux.surface).split("-", 1)[0]
-                    title, desc = AUX_EXPLANATIONS.get(
-                        alemma,
-                        AUX_EXPLANATIONS.get(aux.surface, (_pos_label_ja(getattr(af, "pos1", "") or ""), f"Grammatical element ({alemma}).")),
-                    )
-                    deinflection.append({
-                        "part": aux.surface,
-                        "base": alemma,
-                        "label": title,
-                        "explanation": desc,
-                    })
+    # 1. Check exact dictionary match FIRST so single kanji (図) AND compounds (図書, 図書館)
+    #    resolve directly without fugashi splitting them into pieces!
+    exact_entries = lookup_exact("ja", clean, limit=8)
+    if exact_entries:
+        exact_entries.sort(key=lambda e: (1 if e["headword"] == clean else 0, int(e.get("freq") or 0)), reverse=True)
+    entries = list(exact_entries)
 
-    # Dictionary lookup: try full surface first (for idioms/compounds), then lemma
-    entries = lookup_exact("ja", word, limit=6)
-    if not entries and lemma != word:
-        entries = lookup_exact("ja", lemma, limit=6)
-    elif lemma != word:
-        # Also include lemma entries if surface was an inflected form not in dict
-        lem_entries = lookup_exact("ja", lemma, limit=4)
-        seen = {e["id"] for e in entries}
-        for e in lem_entries:
-            if e["id"] not in seen:
-                entries.append(e)
+    if exact_entries:
+        top = exact_entries[0]
+        lemma = top["headword"] or clean
+        reading = top["reading"] or ""
+        pos_label = top["pos"] or ""
+    else:
+        tagger = _tagger()
+        if tagger is not None:
+            nodes = list(tagger(clean))
+            if nodes:
+                first = nodes[0]
+                ff = first.feature
+                lemma = (getattr(ff, "lemma", None) or first.surface).split("-", 1)[0]
+                c_type = getattr(ff, "cType", "") or ""
+                pos_label = _pos_label_ja(getattr(ff, "pos1", "") or "", getattr(ff, "pos2", "") or "")
+                reading = "".join(kata_to_hira(getattr(n.feature, "kana", None) or "") or n.surface for n in nodes)
+                if len(nodes) > 1:
+                    deinflection.append({
+                        "part": first.surface,
+                        "base": lemma,
+                        "label": f"Root ({pos_label})",
+                        "explanation": f"Base dictionary form: {lemma}",
+                    })
+                    for aux in nodes[1:]:
+                        af = aux.feature
+                        alemma = (getattr(af, "lemma", None) or aux.surface).split("-", 1)[0]
+                        title, desc = AUX_EXPLANATIONS.get(
+                            alemma,
+                            AUX_EXPLANATIONS.get(aux.surface, (_pos_label_ja(getattr(af, "pos1", "") or ""), f"Grammatical element ({alemma}).")),
+                        )
+                        deinflection.append({
+                            "part": aux.surface,
+                            "base": alemma,
+                            "label": title,
+                            "explanation": desc,
+                        })
+        if lemma != clean:
+            entries = lookup_exact("ja", lemma, limit=6)
 
     # Reading from dictionary if tagger didn't produce one
     if not reading and entries:

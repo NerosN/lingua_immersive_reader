@@ -9,5 +9,8 @@ data/
 !.env.example
 *.log
 Lingua.exe
+Lingua-Windows-Portable.zip
 _pyinstaller_build/
 _pyinstaller_dist/
+_portable_build/
+_portable_dist/

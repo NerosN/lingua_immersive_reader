@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import subprocess
+import threading
 from collections import defaultdict, deque
 from pathlib import Path
 from time import monotonic
@@ -16,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from lingua_engine.arabic import build_arabic_conjugation, lookup_arabic, scan_arabic, segment_arabic
 from lingua_engine.chinese import lookup_chinese, scan_chinese, segment_chinese
-from lingua_engine.db import dictionary_stats
+from lingua_engine.db import dictionary_stats, get_app_root
 from lingua_engine.families import compute_frequency_badge, detect_idioms, extract_family_keys, lookup_word_family
 from lingua_engine.french import build_french_conjugation, lookup_french, scan_french, segment_french
 from lingua_engine.japanese import lookup_japanese, scan_japanese, segment_japanese
@@ -54,7 +55,31 @@ LangCode = Literal["es", "fr", "la", "zh", "ja", "ar"]
 
 app = FastAPI(title="Lingua Polyglot Reader API", version="1.0.0")
 logger = logging.getLogger(__name__)
-PROJECT_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = get_app_root()
+
+
+def _warmup_engines() -> None:
+    """Pre-load NLP models and SQLite page cache in the background so first word clicks are instant."""
+    try:
+        from lingua_engine.japanese import _tagger
+        _tagger()
+    except Exception:
+        pass
+    try:
+        from lingua_engine.spanish import _verbecc_conjugator
+        _verbecc_conjugator()
+    except Exception:
+        pass
+    try:
+        from lingua_engine.french import _verbecc_fr
+        _verbecc_fr()
+    except Exception:
+        pass
+
+
+@app.on_event("startup")
+def _on_startup() -> None:
+    threading.Thread(target=_warmup_engines, name="lingua-warmup", daemon=True).start()
 
 LOCAL_ORIGINS = [
     "http://127.0.0.1:8765",

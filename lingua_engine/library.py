@@ -18,13 +18,14 @@ from typing import Any
 
 from .arabic import scan_arabic
 from .chinese import scan_chinese
+from .db import get_app_root
 from .french import scan_french
 from .japanese import scan_japanese
 from .latin import scan_latin
 from .samples import SAMPLES
 from .spanish import scan_spanish
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = get_app_root()
 DATA_DIR = ROOT / "data"
 BOOKS_DIR = DATA_DIR / "books"
 COVERS_DIR = DATA_DIR / "covers"

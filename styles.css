@@ -868,6 +868,18 @@ h1, h2, h3, p { margin-top: 0; }
 .book-content.font-la { font-family: 'Literata', Georgia, serif; }
 .book-content.font-zh { font-family: 'Noto Serif SC', 'Microsoft YaHei', serif; letter-spacing: 0.03em; }
 .book-content.font-ja { font-family: 'Noto Serif JP', 'Yu Mincho', serif; line-height: 2.38; }
+.book-content.ja-vertical:not(.epub-mode) {
+  writing-mode: vertical-rl;
+  -webkit-writing-mode: vertical-rl;
+  text-orientation: mixed;
+  max-height: 70vh;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 12px 10px;
+}
+.book-content.ja-vertical:not(.epub-mode) .reader-paragraph {
+  margin: 0 0 0 28px;
+}
 .book-content.font-ar { font-family: 'Amiri', 'Traditional Arabic', serif; font-size: 24px; line-height: 2.3; }
 .book-content.epub-mode.epub-scrolled {
   height: auto;
@@ -885,6 +897,12 @@ h1, h2, h3, p { margin-top: 0; }
   overflow: hidden;
   position: relative;
 }
+.book-content.epub-mode.epub-vertical-rtl {
+  height: 78vh;
+  min-height: 560px;
+  overflow: hidden;
+  position: relative;
+}
 .epub-chapter-nav {
   display: flex;
   justify-content: space-between;
@@ -893,6 +911,9 @@ h1, h2, h3, p { margin-top: 0; }
   margin-top: 26px;
   padding-top: 18px;
   border-top: 1px solid var(--border);
+}
+.epub-chapter-nav.rtl-nav {
+  flex-direction: row-reverse;
 }
 
 .reader-paragraph { margin: 0 0 24px; }
