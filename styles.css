@@ -566,6 +566,8 @@ h1, h2, h3, p { margin-top: 0; }
   font-family: 'Literata', Georgia, serif;
   font-size: 15px;
   line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
@@ -1206,6 +1208,8 @@ rt { font-family: 'DM Sans', sans-serif; font-size: 0.48em; font-weight: 500; co
 .word-popover {
   position: fixed;
   z-index: 65;
+  max-height: calc(100vh - 92px);
+  overflow-y: auto;
   padding: 14px 16px;
   border: 1px solid var(--border-strong);
   border-radius: 16px;

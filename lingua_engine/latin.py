@@ -291,7 +291,9 @@ def _lookup_latin_with_morphology(word_norm: str) -> tuple[list[dict[str, Any]],
             stem = working[: -len(end)]
             found = lookup_exact("la", stem, limit=10)
             if found:
-                exp = "V" if ("verb" in note or "conj." in note) else ("N" if "decl." in note else "")
+                has_verb = "verb" in note or "conj." in note
+                has_noun = "decl." in note or "gen." in note or "acc." in note or "abl." in note or "dat." in note
+                exp = "V" if (has_verb and not has_noun) else ("N" if (has_noun and not has_verb) else "")
                 ranked = _rank_latin_entries(found, stem, exp)
                 # Only accept stem match if expected POS actually exists among candidates (prevents verb endings matching nouns!)
                 if exp == "V" and not any(((e.get("extra") or {}).get("posCode") == "V" or "verb" in (e.get("pos") or "").lower()) for e in ranked):

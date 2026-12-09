@@ -18,7 +18,7 @@ import {
 } from './api.js';
 import { renderInspector } from './grammar.js';
 import { reloadBookshelf } from './library.js';
-import { hidePopover, showLoadingPopover, showSelectionTranslationPopover, showWordPopover } from './popover.js';
+import { hidePopover, showLoadingPopover, showSelectionTranslationPopover, showWordPopover } from './popover.js?v=20261209-6';
 import {
   bumpLocalEncounter,
   escapeHtml,
@@ -68,7 +68,7 @@ export function getActiveBook() {
 
 export function isActiveBookRtl() {
   if (epubRendition) return epubIsRtl;
-  if (state.activeLang === 'ja' && state.settings.jaVertical === 'vertical') return true;
+  if ((state.activeLang === 'ja' || state.activeLang === 'zh') && state.settings.jaVertical === 'vertical') return true;
   return LANGUAGES[state.activeLang]?.dir === 'rtl';
 }
 
@@ -442,7 +442,7 @@ function updateReaderLocationUI(pageNum, totalPages, pct) {
     if (activeBook?.format === 'pdf') {
       locEl.textContent = `Page ${pageNum} of ${totalPages} · ${rounded}%`;
     } else if (activeBook?.format === 'epub') {
-      const dirTag = epubIsVertical ? ' · 縦書き RTL' : (epubIsRtl ? ' · RTL' : '');
+      const dirTag = epubIsVertical ? (state.activeLang === 'zh' ? ' · 直排 RTL' : ' · 縦書き RTL') : (epubIsRtl ? ' · RTL' : '');
       locEl.textContent = totalPages > 1
         ? `Page ${pageNum} of ${totalPages} · ${rounded}%${dirTag}`
         : `${rounded}% read${dirTag}`;
@@ -497,9 +497,12 @@ function updateReaderLocationUI(pageNum, totalPages, pct) {
   }
   const jaVertQuick = document.querySelector('#ja-vertical-quick');
   if (jaVertQuick) {
-    jaVertQuick.hidden = state.activeLang !== 'ja';
+    const isCjk = state.activeLang === 'ja' || state.activeLang === 'zh';
+    jaVertQuick.hidden = !isCjk;
     const vertOn = epubRendition ? epubIsVertical : state.settings.jaVertical === 'vertical';
-    jaVertQuick.textContent = vertOn ? '横 Horizontal' : '縦 Vertical';
+    jaVertQuick.textContent = state.activeLang === 'zh'
+      ? (vertOn ? '橫 Horizontal' : '豎 Vertical')
+      : (vertOn ? '横 Horizontal' : '縦 Vertical');
     jaVertQuick.classList.toggle('active', vertOn);
   }
 
@@ -541,7 +544,7 @@ function renderBookmarksDrawer() {
   list.replaceChildren();
 
   if (!currentBookmarks.length) {
-    list.innerHTML = '<p class="empty-bookmarks">No bookmarks saved in this book yet. Click <b>＋ Save Current Spot</b> above to remember where you read until.</p>';
+    list.innerHTML = '<p class="empty-bookmarks">No bookmarks saved in this book yet. Click <b>＋ Bookmark Current Spot</b> above to remember where you read until.</p>';
     return;
   }
 
@@ -768,7 +771,7 @@ function applyReaderStyles() {
   content.dir = cfg.dir;
   content.classList.remove('font-es', 'font-fr', 'font-la', 'font-zh', 'font-ar', 'font-ja');
   content.classList.add(cfg.fontClass);
-  content.classList.toggle('ja-vertical', state.activeLang === 'ja' && state.settings.jaVertical === 'vertical');
+  content.classList.toggle('ja-vertical', (state.activeLang === 'ja' || state.activeLang === 'zh') && state.settings.jaVertical === 'vertical');
   content.style.fontSize = `${state.settings.fontSize}px`;
   content.style.lineHeight = String(state.settings.lineHeight);
   content.classList.toggle('show-highlights', Boolean(state.settings.showHighlights));
@@ -812,7 +815,7 @@ export function syncEpubThemeAndFont() {
     bodyRules['writing-mode'] = 'vertical-rl !important';
     bodyRules['-webkit-writing-mode'] = 'vertical-rl !important';
     bodyRules['text-orientation'] = 'mixed !important';
-  } else if (cfg.code === 'ja' && state.settings.jaVertical === 'horizontal') {
+  } else if ((cfg.code === 'ja' || cfg.code === 'zh') && state.settings.jaVertical === 'horizontal') {
     htmlRules['writing-mode'] = 'horizontal-tb !important';
     bodyRules['writing-mode'] = 'horizontal-tb !important';
     bodyRules.direction = 'ltr !important';
@@ -937,14 +940,14 @@ function handleTextSelection(rawText, rect, blockText = '') {
 
   if (isDictSelection) {
     const sentence = blockText ? extractSentenceAround(blockText, cleaned) : cleaned;
-    handleWordClick(cleaned, sentence, rect, null);
+    handleWordClick(cleaned, sentence, rect, null, { isHighlight: true });
   } else {
-    showSelectionTranslationPopover(rect, cleaned, lang);
+    showSelectionTranslationPopover(rect, cleaned, lang, { autoSearch: true });
   }
   return true;
 }
 
-async function handleWordClick(word, sentence, rect, activeSpan = null) {
+async function handleWordClick(word, sentence, rect, activeSpan = null, { isHighlight = false } = {}) {
   const reqId = ++lookupSeq;
   const lang = state.activeLang;
   document.querySelectorAll('#book-content .word.looked-up').forEach(el => el.classList.remove('looked-up'));
@@ -972,6 +975,7 @@ async function handleWordClick(word, sentence, rect, activeSpan = null) {
     if (rect) {
       showWordPopover(rect, data, sentence, {
         previousEncounters,
+        isHighlight,
         onStatusUpdated: onUpdated,
         onOpenInspector: () => {
           const insp = document.querySelector('#reader-inspector-col');
@@ -1394,7 +1398,8 @@ export async function openBook(book) {
 
       const metaDir = (epubBook.packaging?.metadata?.direction || '').toLowerCase();
       const jaPref = state.settings.jaVertical || 'auto';
-      epubIsVertical = state.activeLang === 'ja' && (jaPref === 'vertical' || (jaPref === 'auto' && metaDir === 'rtl'));
+      const isCjkLang = state.activeLang === 'ja' || state.activeLang === 'zh';
+      epubIsVertical = isCjkLang && (jaPref === 'vertical' || (jaPref === 'auto' && metaDir === 'rtl'));
       epubIsRtl = epubIsVertical || metaDir === 'rtl' || LANGUAGES[state.activeLang]?.dir === 'rtl';
 
       // Vertical RTL Japanese books MUST paginate horizontally RTL (scrolled-doc breaks vertical-rl!)
@@ -1415,8 +1420,8 @@ export async function openBook(book) {
         content.querySelector('.reader-empty')?.remove();
         activeEpubDoc = view.document;
 
-        // Auto-detect vertical-rl CSS in Japanese EPUBs that omitted package direction="rtl"
-        if (state.activeLang === 'ja' && (state.settings.jaVertical || 'auto') === 'auto' && !epubIsVertical && !epubAutoVertReopened) {
+        // Auto-detect vertical-rl CSS in Japanese & Chinese EPUBs that omitted package direction="rtl"
+        if ((state.activeLang === 'ja' || state.activeLang === 'zh') && (state.settings.jaVertical || 'auto') === 'auto' && !epubIsVertical && !epubAutoVertReopened) {
           try {
             const win = view.document.defaultView;
             const wm = (win?.getComputedStyle(view.document.documentElement)?.writingMode || '') + ' '

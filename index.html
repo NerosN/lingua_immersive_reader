@@ -11,7 +11,7 @@
       href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Noto+Serif+JP:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=20261209-2" />
+    <link rel="stylesheet" href="styles.css?v=20261209-5" />
   </head>
   <body>
     <header class="topbar">
@@ -134,7 +134,7 @@
         <div class="reader-topbar-actions">
           <button type="button" id="toc-toggle" class="tool-chip" hidden title="Table of Contents">☰ Chapters</button>
           <button type="button" id="epub-flow-quick" class="tool-chip" hidden title="Switch between Paginated pages and Scroll view">📄 Pages</button>
-          <button type="button" id="ja-vertical-quick" class="tool-chip" hidden title="Toggle Japanese vertical (縦書き RTL) vs horizontal">縦 Vertical</button>
+          <button type="button" id="ja-vertical-quick" class="tool-chip" hidden title="Toggle Vertical (縦書き / 直排 RTL) vs Horizontal">縦 Vertical</button>
           <button type="button" id="pdf-orig-toggle" class="tool-chip" hidden title="Show original rendered PDF page">🖼 Original</button>
           <button type="button" id="parallel-toggle" class="tool-chip accent" title="Translate every sentence on this page">⇄ Translate All</button>
           <button type="button" id="bookmark-toggle-btn" class="tool-chip" title="View or add bookmarks">🏷 Bookmarks</button>
@@ -169,11 +169,11 @@
             </select>
           </div>
           <div class="aids-pop-row" id="ctrl-ja-dir-wrap" hidden>
-            <span>Japanese Direction</span>
+            <span>Text Direction (CJK)</span>
             <select id="ja-vertical-select">
               <option value="auto">Auto (book default)</option>
-              <option value="vertical">縦書き Vertical (RTL)</option>
-              <option value="horizontal">横書き Horizontal (LTR)</option>
+              <option value="vertical">縦 / 豎 Vertical (RTL)</option>
+              <option value="horizontal">横 / 橫 Horizontal (LTR)</option>
             </select>
           </div>
           <div class="aids-pop-row" id="ctrl-pinyin-wrap" hidden>
@@ -448,6 +448,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
-    <script type="module" src="js/app.js?v=20261209-3"></script>
+    <script type="module" src="js/app.js?v=20261209-6"></script>
   </body>
 </html>

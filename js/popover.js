@@ -51,22 +51,26 @@ export function showLoadingPopover(anchorRect, word, lang = state.activeLang) {
 function positionPopover(pop, anchorRect, maxWidth = 410) {
   const popWidth = Math.min(maxWidth, window.innerWidth - 20);
   pop.style.width = `${popWidth}px`;
-  const popHeight = pop.offsetHeight || 260;
+  const maxHeight = Math.max(240, window.innerHeight - 92);
+  pop.style.maxHeight = `${maxHeight}px`;
+  const popHeight = Math.min(pop.offsetHeight || 260, maxHeight);
   let left = anchorRect.left + anchorRect.width / 2 - popWidth / 2;
   left = Math.max(10, Math.min(window.innerWidth - popWidth - 10, left));
+  const bottomLimit = window.innerHeight - 76;
   let top = anchorRect.bottom + 10;
-  if (top + popHeight > window.innerHeight - 12 && anchorRect.top - popHeight - 10 > 12) {
-    top = anchorRect.top - popHeight - 10;
+  if (top + popHeight > bottomLimit) {
+    const aboveTop = anchorRect.top - popHeight - 10;
+    top = aboveTop >= 12 ? aboveTop : Math.max(12, bottomLimit - popHeight);
   }
   pop.style.left = `${Math.round(left)}px`;
-  pop.style.top = `${Math.round(Math.max(10, top))}px`;
+  pop.style.top = `${Math.round(Math.max(12, top))}px`;
 }
 
 export function showWordPopover(
   anchorRect,
   data,
   sentence,
-  { previousEncounters = 0, onStatusUpdated, onOpenInspector } = {}
+  { previousEncounters = 0, isHighlight = false, onStatusUpdated, onOpenInspector } = {}
 ) {
   const pop = document.querySelector('#word-popover');
   if (!pop) return;
@@ -75,10 +79,11 @@ export function showWordPopover(
   const lemma = data.lemma || data.surface;
   const status = getWordStatus(lang, lemma);
   const primary = data.entries?.[0];
-  const meanings = primary?.meanings?.slice(0, 3).join('; ') || 'No local dictionary entry found.';
+  const hasDictMatch = Boolean(primary?.meanings?.length);
+  const meanings = hasDictMatch ? primary.meanings.slice(0, 3).join('; ') : (isHighlight ? 'Searching phrase meaning…' : 'No local dictionary entry found.');
   const isMined = Boolean(state.cards[lang]?.[lemma]);
   const autoTrans = Boolean(state.settings.autoTranslateSentence && sentence);
-  const askRecall = Boolean(state.settings.recallOnRepeat && previousEncounters > 0);
+  const askRecall = Boolean(state.settings.recallOnRepeat && previousEncounters > 0 && hasDictMatch);
   const hasConj = Boolean(data.conjugation?.tenses?.length);
 
   activePopoverState = { lang, lemma, data, sentence, onStatusUpdated };
@@ -182,6 +187,21 @@ export function showWordPopover(
 
   pop.hidden = false;
   positionPopover(pop, anchorRect, 420);
+
+  let resolvedMeaning = hasDictMatch ? meanings : '';
+  if (isHighlight && !hasDictMatch && data.surface) {
+    translateSentence(lang, data.surface).then(res => {
+      if (activePopoverState?.lemma !== lemma || activePopoverState?.data?.surface !== data.surface) return;
+      const tr = res.translation || '';
+      resolvedMeaning = tr || 'No local dictionary entry found.';
+      const mEl = pop.querySelector('#pop-meaning-text');
+      if (mEl) mEl.textContent = resolvedMeaning;
+      positionPopover(pop, anchorRect, 420);
+    }).catch(() => {
+      const mEl = pop.querySelector('#pop-meaning-text');
+      if (mEl && mEl.textContent === 'Searching phrase meaning…') mEl.textContent = 'No local dictionary entry found.';
+    });
+  }
 
   pop.querySelector('#pop-close').onclick = hidePopover;
   pop.querySelector('#pop-speak').onclick = () => speakText(data.vocalized || data.surface, lang, false);
@@ -347,7 +367,7 @@ export function showWordPopover(
       lemma,
       reading: data.reading || '',
       pos: data.pos || '',
-      meaning: meanings,
+      meaning: resolvedMeaning || meanings,
       sentence: sentence || '',
       sentenceTranslation: cachedTrans,
       grammarNote: hintText,
@@ -359,8 +379,8 @@ export function showWordPopover(
   };
 }
 
-/** Selection popover: highlight any phrase or sentence and translate on demand. */
-export function showSelectionTranslationPopover(anchorRect, selectedText, lang = state.activeLang) {
+/** Selection popover: highlight any phrase or sentence across all 6 languages to search its meaning. */
+export function showSelectionTranslationPopover(anchorRect, selectedText, lang = state.activeLang, { autoSearch = true } = {}) {
   const pop = document.querySelector('#word-popover');
   const clean = selectedText.replace(/\s+/g, ' ').trim();
   if (!pop || !clean) return;
@@ -370,7 +390,7 @@ export function showSelectionTranslationPopover(anchorRect, selectedText, lang =
   pop.innerHTML = `
     <div class="pop-top">
       <div class="pop-title-block">
-        <span class="eyebrow">SELECTED PHRASE / SENTENCE</span>
+        <span class="eyebrow">PHRASE LOOKUP</span>
       </div>
       <div class="pop-top-btns">
         <button type="button" class="icon-btn" id="sel-speak" title="Listen">🔊</button>
@@ -379,15 +399,15 @@ export function showSelectionTranslationPopover(anchorRect, selectedText, lang =
       </div>
     </div>
     <p class="sel-source ${lang === 'ar' ? 'rtl-text' : ''}">${escapeHtml(clean)}</p>
-    <div class="pop-sent-box" id="sel-trans-box" hidden>
-      <div class="pop-sent-head"><span>ENGLISH TRANSLATION</span></div>
-      <div class="pop-sent-trans" id="sel-trans-out"></div>
+    <div class="pop-sent-box" id="sel-trans-box" ${autoSearch ? '' : 'hidden'}>
+      <div class="pop-sent-head"><span>PHRASE MEANING</span></div>
+      <div class="pop-sent-trans" id="sel-trans-out">${autoSearch ? 'Looking up phrase…' : ''}</div>
     </div>
     <div class="pop-ai-breakdown" id="sel-ai-out" hidden></div>
     <div class="pop-actions">
       <button type="button" class="action-button primary" id="sel-translate">文A Translate</button>
       <button type="button" class="action-button" id="sel-explain">🎓 Explain</button>
-      <button type="button" class="action-button" id="sel-mine">＋ Save</button>
+      <button type="button" class="action-button" id="sel-mine">＋ Save Phrase</button>
     </div>
   `;
 
@@ -401,13 +421,13 @@ export function showSelectionTranslationPopover(anchorRect, selectedText, lang =
   let translated = '';
   const transBox = pop.querySelector('#sel-trans-box');
   const outEl = pop.querySelector('#sel-trans-out');
+  const transBtn = pop.querySelector('#sel-translate');
 
-  pop.querySelector('#sel-translate').onclick = async ev => {
-    const btn = ev.currentTarget;
-    btn.disabled = true;
-    btn.textContent = 'Translating…';
+  async function runPhraseLookup() {
+    transBtn.disabled = true;
+    transBtn.textContent = 'Looking up…';
     transBox.hidden = false;
-    outEl.textContent = 'Translating…';
+    outEl.textContent = 'Looking up phrase…';
     try {
       const res = await translateSentence(lang, clean);
       if (activePopoverState?.selection !== clean) return;
@@ -418,10 +438,13 @@ export function showSelectionTranslationPopover(anchorRect, selectedText, lang =
       if (activePopoverState?.selection !== clean) return;
       outEl.textContent = err.message;
     } finally {
-      btn.disabled = false;
-      btn.textContent = '文A Translate';
+      transBtn.disabled = false;
+      transBtn.textContent = '文A Re-translate';
     }
-  };
+  }
+
+  transBtn.onclick = runPhraseLookup;
+  if (autoSearch) runPhraseLookup();
 
   pop.querySelector('#sel-mine').onclick = () => {
     mineCard({

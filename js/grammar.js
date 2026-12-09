@@ -515,7 +515,7 @@ export function initGrammarLab() {
 
       drillPanel.innerHTML = `
         <div class="drill-header">
-          <span class="eyebrow">CONJUGATION DRILL · ${drillScore.correct} / ${drillScore.total} CORRECT</span>
+          <span class="eyebrow" id="drill-score-label">CONJUGATION DRILL · ${drillScore.correct} / ${drillScore.total} CORRECT</span>
           <button type="button" class="quiet-button" id="drill-close">Close drill</button>
         </div>
         <div class="drill-prompt">
@@ -545,6 +545,8 @@ export function initGrammarLab() {
           const picked = btn.dataset.choice;
           const ok = picked === currentDrill.answerClean;
           if (ok) drillScore.correct += 1;
+          const scoreEl = drillPanel.querySelector('#drill-score-label');
+          if (scoreEl) scoreEl.textContent = `CONJUGATION DRILL · ${drillScore.correct} / ${drillScore.total} CORRECT`;
           btn.classList.add(ok ? 'correct' : 'wrong');
           drillPanel.querySelectorAll('.drill-choice').forEach(b => {
             if (b.dataset.choice === currentDrill.answerClean) b.classList.add('correct');

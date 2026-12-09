@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from lingua_engine.arabic import build_arabic_conjugation, lookup_arabic, scan_arabic, segment_arabic
 from lingua_engine.chinese import lookup_chinese, scan_chinese, segment_chinese
-from lingua_engine.db import dictionary_stats, get_app_root
+from lingua_engine.db import dictionary_stats, get_app_root, lookup_exact
 from lingua_engine.families import compute_frequency_badge, detect_idioms, extract_family_keys, lookup_word_family
 from lingua_engine.french import build_french_conjugation, lookup_french, scan_french, segment_french
 from lingua_engine.japanese import lookup_japanese, scan_japanese, segment_japanese
@@ -294,11 +294,49 @@ def lookup_word(req: LookupRequest) -> dict[str, Any]:
     else:
         result = lookup_spanish(req.word, req.sentence)
 
-    # Enrich with Frequency Stars (#3), Idiom Detection & Root/Kanji Family Keys (#7)
-    result["frequency"] = compute_frequency_badge(result.get("entries", []), req.lang, result.get("lemma", req.word))
-    result["idioms"] = detect_idioms(req.lang, req.sentence, req.word)
+    # Enrich with Frequency Stars, Idiom Detection & Root/Kanji Family Keys
+    word_clean = req.word.strip()
+    phrase_idioms = detect_idioms(req.lang, word_clean, word_clean) if (" " in word_clean or len(word_clean) >= 2) else []
+    sent_idioms = detect_idioms(req.lang, req.sentence, word_clean)
+    merged_idioms = list(phrase_idioms)
+    seen_expr = {x["expression"] for x in merged_idioms}
+    for it in sent_idioms:
+        if it["expression"] not in seen_expr:
+            merged_idioms.append(it)
+            seen_expr.add(it["expression"])
+
+    # If user highlighted a multi-word phrase or idiom, check exact phrase match and promote matched idioms
+    entries = list(result.get("entries") or [])
+    if " " in word_clean and not entries:
+        phrase_hits = lookup_exact(req.lang, word_clean.casefold(), limit=4)
+        if phrase_hits:
+            entries = phrase_hits
+            result["lemma"] = phrase_hits[0]["headword"]
+        else:
+            result["lemma"] = word_clean
+    if phrase_idioms:
+        top_id = phrase_idioms[0]
+        if not entries or entries[0].get("headword", "").casefold() != top_id["expression"].casefold():
+            entries.insert(0, {
+                "id": -1,
+                "lang": req.lang,
+                "headword": top_id["expression"],
+                "reading": "",
+                "normalized": top_id["expression"].casefold(),
+                "pos": "expression / idiom",
+                "meanings": [top_id["meaning"]],
+                "extra": {},
+                "freq": 90,
+            })
+            if not result.get("entries"):
+                result["lemma"] = top_id["expression"]
+                result["pos"] = "expression"
+
+    result["entries"] = entries[:6]
+    result["frequency"] = compute_frequency_badge(result["entries"], req.lang, result.get("lemma", req.word))
+    result["idioms"] = merged_idioms[:3]
     fam_seed = f"{req.word}{result.get('lemma', '')}" if req.lang in ("zh", "ja") else result.get("lemma", req.word)
-    result["familyKeys"] = extract_family_keys(req.lang, fam_seed, result.get("conjugation"))
+    result["familyKeys"] = [] if (" " in word_clean and req.lang in ("es", "fr", "la")) else extract_family_keys(req.lang, fam_seed, result.get("conjugation"))
     return result
 
 
@@ -614,7 +652,7 @@ def favicon():
 
 @app.get("/", include_in_schema=False)
 def reader_index():
-    return FileResponse(PROJECT_DIR / "index.html", media_type="text/html")
+    return FileResponse(PROJECT_DIR / "index.html", media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/js/{filename}", include_in_schema=False)
@@ -625,15 +663,15 @@ def reader_js(filename: str):
     path = PROJECT_DIR / "js" / filename
     if not path.exists():
         raise HTTPException(status_code=404, detail="Not found")
-    return FileResponse(path, media_type="application/javascript")
+    return FileResponse(path, media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/{asset_name}", include_in_schema=False)
 def reader_asset(asset_name: str):
-    public_assets = {"styles.css", "app.js"}
+    public_assets = {"styles.css"}
     if asset_name not in public_assets:
         raise HTTPException(status_code=404, detail="Not found")
     path = PROJECT_DIR / asset_name
     if not path.exists():
         raise HTTPException(status_code=404, detail="Not found")
-    return FileResponse(path)
+    return FileResponse(path, headers={"Cache-Control": "no-store"})

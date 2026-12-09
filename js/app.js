@@ -3,7 +3,7 @@ import { fetchEncounters, fetchHealth, fetchKnownWords, fetchTtsVoices, pullAppU
 import { renderImmersionDashboard } from './dashboard.js';
 import { initGrammarLab } from './grammar.js';
 import { getLibraryBooks, initBookshelf, reloadBookshelf } from './library.js';
-import { getActivePopoverState, hidePopover, revealActivePopoverMeaning } from './popover.js';
+import { getActivePopoverState, hidePopover, revealActivePopoverMeaning } from './popover.js?v=20261209-6';
 import {
   getActiveBook,
   isActiveBookRtl,
@@ -21,7 +21,7 @@ import {
   toggleParallelTranslations,
   togglePdfOriginalView,
   toggleReadAloud,
-} from './reader.js';
+} from './reader.js?v=20261209-6';
 import { initWordBank, renderWordBank } from './srs.js';
 import {
   applyTheme,
@@ -63,7 +63,7 @@ function updateReadingAidControls() {
   const rtlBadge = document.querySelector('#ctrl-rtl-badge');
 
   if (furiWrap) furiWrap.hidden = lang !== 'ja';
-  if (jaDirWrap) jaDirWrap.hidden = lang !== 'ja';
+  if (jaDirWrap) jaDirWrap.hidden = lang !== 'ja' && lang !== 'zh';
   if (pyWrap) pyWrap.hidden = lang !== 'zh';
   if (toneWrap) toneWrap.hidden = lang !== 'zh';
   if (rtlBadge) rtlBadge.hidden = lang !== 'ar';
@@ -367,7 +367,7 @@ async function boot() {
     saveState();
     await reopenActiveEpubWithFlow();
     updateReadingAidControls();
-    toast(next === 'vertical' ? '縦書き Vertical (RTL) mode' : '横書き Horizontal mode');
+    toast(next === 'vertical' ? 'Vertical (RTL) mode' : 'Horizontal (LTR) mode');
   });
   document.querySelector('#epub-flow-quick')?.addEventListener('click', async () => {
     const next = state.settings.epubFlow === 'paginated' ? 'scrolled' : 'paginated';
