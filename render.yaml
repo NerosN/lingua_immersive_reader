@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: lingua-reader
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python build_dictionaries.py
+    startCommand: uvicorn backend:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

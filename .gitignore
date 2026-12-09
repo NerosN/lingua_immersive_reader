@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+.lingua_grammar_cache.sqlite3
+data/
+.stanza_resources/
+.env
+.env.*
+!.env.example
+*.log
+Lingua.exe
+_pyinstaller_build/
+_pyinstaller_dist/

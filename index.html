@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f3ee" />
+    <title>Lingua — Polyglot Immersive Book Reader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Noto+Serif+JP:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css?v=20261209-1" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="brand" href="#" aria-label="Lingua home">
+          <span class="brand-mark">L</span>
+          <span>lingua</span>
+        </a>
+        <nav class="main-nav" aria-label="Primary views">
+          <button type="button" class="nav-tab active" data-view="library">📚 Bookshelf</button>
+          <button type="button" class="nav-tab" data-view="reader">📖 Reader</button>
+          <button type="button" class="nav-tab" data-view="lab">🎓 Grammar</button>
+          <button type="button" class="nav-tab" data-view="bank">
+            🗂 Word Bank <span class="nav-badge" id="nav-due-badge" hidden>0</span>
+          </button>
+          <button type="button" class="nav-tab" data-view="progress">📊 Progress</button>
+        </nav>
+      </div>
+
+      <div class="lang-switcher" role="tablist" aria-label="Default language">
+        <button type="button" class="lang-tab active" data-lang="es" title="Spanish"><span>ES</span> Español</button>
+        <button type="button" class="lang-tab" data-lang="fr" title="French"><span>FR</span> Français</button>
+        <button type="button" class="lang-tab" data-lang="la" title="Latin"><span>LA</span> Latina</button>
+        <button type="button" class="lang-tab" data-lang="zh" title="Chinese"><span>ZH</span> 中文</button>
+        <button type="button" class="lang-tab" data-lang="ar" title="Arabic"><span>AR</span> العربية</button>
+        <button type="button" class="lang-tab" data-lang="ja" title="Japanese"><span>JA</span> 日本語</button>
+      </div>
+
+      <div class="topbar-right">
+        <span class="dict-pill" id="dict-status-pill">567k dicts</span>
+        <button type="button" class="icon-pill" id="theme-cycle" title="Switch reading theme">◐</button>
+        <button type="button" class="icon-pill" id="settings-open" title="Settings &amp; AI Coach">⚙</button>
+      </div>
+    </header>
+
+    <!-- Bookshelf view -->
+    <main id="view-library" class="app-view library-view">
+      <section class="library-top-grid">
+        <div id="continue-hero" class="continue-hero"></div>
+
+        <div id="upload-dropzone" class="upload-card">
+          <p class="eyebrow">ADD TO YOUR BOOKSHELF</p>
+          <h3>Upload PDF or EPUB</h3>
+          <p id="upload-status" class="upload-sub">Drop .epub or .pdf books here — covers, pages &amp; bookmarks are saved automatically.</p>
+          <div class="upload-controls">
+            <label class="upload-lang-wrap">
+              <span>Language</span>
+              <select id="upload-lang-select">
+                <option value="es">ES · Spanish</option>
+                <option value="fr">FR · French</option>
+                <option value="la">LA · Latin</option>
+                <option value="zh">ZH · Chinese</option>
+                <option value="ar">AR · Arabic</option>
+                <option value="ja">JA · Japanese</option>
+              </select>
+            </label>
+            <label class="action-button primary upload-cta">
+              ＋ Choose PDF / EPUB
+              <input id="shelf-file-input" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple />
+            </label>
+            <button type="button" class="action-button" id="shelf-paste-toggle">✎ Paste Passage</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="paste-panel" class="paste-panel" hidden aria-label="Save a pasted passage to your bookshelf">
+        <div class="paste-grid">
+          <div>
+            <label for="paste-title">Title</label>
+            <input id="paste-title" type="text" placeholder="e.g. Chapter 1 or News Article" />
+          </div>
+        </div>
+        <label for="paste-text">Passage Text</label>
+        <textarea id="paste-text" rows="6" placeholder="Paste a passage here…"></textarea>
+        <div class="paste-actions">
+          <button id="paste-cancel" class="quiet-button" type="button">Cancel</button>
+          <button id="paste-open" class="action-button primary" type="button">Save to Bookshelf &amp; Read</button>
+        </div>
+      </section>
+
+      <section class="shelf-section">
+        <div class="shelf-bar">
+          <div class="shelf-bar-left">
+            <h2>My Bookshelf</h2>
+            <span id="shelf-count" class="shelf-count">0 books</span>
+          </div>
+          <div class="shelf-bar-right">
+            <div class="shelf-filters" id="shelf-filters">
+              <button type="button" class="filter-pill active" data-shelf-lang="all">All</button>
+              <button type="button" class="filter-pill" data-shelf-lang="es">ES Español</button>
+              <button type="button" class="filter-pill" data-shelf-lang="fr">FR Français</button>
+              <button type="button" class="filter-pill" data-shelf-lang="la">LA Latina</button>
+              <button type="button" class="filter-pill" data-shelf-lang="zh">ZH 中文</button>
+              <button type="button" class="filter-pill" data-shelf-lang="ar">AR العربية</button>
+              <button type="button" class="filter-pill" data-shelf-lang="ja">JA 日本語</button>
+            </div>
+            <input type="search" id="shelf-search" class="shelf-search" placeholder="Search books…" />
+            <button type="button" id="shelf-manage-toggle" class="filter-pill" title="Show quick remove buttons on all books">🗑 Manage Books</button>
+          </div>
+        </div>
+
+        <div id="bookshelf-grid" class="bookshelf-grid"></div>
+      </section>
+    </main>
+
+    <!-- Reader view -->
+    <main id="view-reader" class="app-view reader-shell" hidden>
+      <div class="reader-topbar">
+        <div class="reader-topbar-left">
+          <button type="button" class="reader-back-btn" id="back-to-shelf">← Bookshelf</button>
+          <div class="reader-book-meta">
+            <strong id="book-name" class="reader-book-title">No book open</strong>
+            <span class="reader-sub-line">
+              <span id="reader-location-label" class="reader-location-sub"></span>
+              <span id="reader-vocab-pill" class="reader-vocab-pill" hidden></span>
+            </span>
+          </div>
+        </div>
+
+        <div class="reader-topbar-actions">
+          <button type="button" id="toc-toggle" class="tool-chip" hidden title="Table of Contents">☰ Chapters</button>
+          <button type="button" id="pdf-orig-toggle" class="tool-chip" hidden title="Show original rendered PDF page">🖼 Original</button>
+          <button type="button" id="parallel-toggle" class="tool-chip accent" title="Translate every sentence on this page">⇄ Translate All</button>
+          <button type="button" id="bookmark-toggle-btn" class="tool-chip" title="View or add bookmarks">🏷 Bookmarks</button>
+          <button type="button" id="aids-toggle-btn" class="tool-chip" title="Display, themes &amp; reading aids">Aa</button>
+          <button type="button" id="inspector-toggle-btn" class="tool-chip" title="Toggle Grammar &amp; Dictionary sidebar">✦ Inspector</button>
+        </div>
+
+        <!-- Display & reading aids popover -->
+        <div id="aids-popover" class="aids-popover" hidden>
+          <div class="aids-pop-row">
+            <span>Text Size</span>
+            <div class="font-stepper">
+              <button id="font-down" class="round-button" type="button">A−</button>
+              <button id="font-up" class="round-button" type="button">A+</button>
+            </div>
+          </div>
+          <div class="aids-pop-row">
+            <span>Theme</span>
+            <div class="mini-themes" id="aids-themes">
+              <button type="button" class="swatch sw-paper" data-theme-quick="paper" title="Paper"></button>
+              <button type="button" class="swatch sw-sepia" data-theme-quick="sepia" title="Sepia"></button>
+              <button type="button" class="swatch sw-dark" data-theme-quick="dark" title="Dark"></button>
+              <button type="button" class="swatch sw-midnight" data-theme-quick="midnight" title="Midnight"></button>
+            </div>
+          </div>
+          <div class="aids-pop-row" id="ctrl-furigana-wrap" hidden>
+            <span>Furigana (振り仮名)</span>
+            <select id="furigana-select">
+              <option value="unknown">Unknown words</option>
+              <option value="all">All Kanji</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="aids-pop-row" id="ctrl-pinyin-wrap" hidden>
+            <span>Pinyin (拼音)</span>
+            <select id="pinyin-select">
+              <option value="unknown">Unknown words</option>
+              <option value="all">All characters</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <label class="aids-pop-check" id="ctrl-tone-wrap" hidden>
+            <span>Tone Colors</span>
+            <input type="checkbox" id="tone-colors-toggle" checked />
+          </label>
+          <div class="aids-pop-row" id="ctrl-rtl-badge" hidden>
+            <span>Script Direction</span>
+            <span class="rtl-badge">RTL · العربية</span>
+          </div>
+          <div class="aids-pop-row">
+            <span>EPUB Layout</span>
+            <select id="epub-flow-select">
+              <option value="scrolled">Continuous Scroll</option>
+              <option value="paginated">Paginated Pages</option>
+            </select>
+          </div>
+          <label class="aids-pop-check">
+            <span>Recall prompt on repeat clicks</span>
+            <input type="checkbox" id="recall-toggle" checked />
+          </label>
+          <label class="aids-pop-check">
+            <span>Auto-translate sentence on tap</span>
+            <input type="checkbox" id="autotrans-toggle" />
+          </label>
+          <label class="aids-pop-check">
+            <span>Word status highlights</span>
+            <input type="checkbox" id="highlights-toggle" checked />
+          </label>
+        </div>
+      </div>
+
+      <!-- Slide-down TOC Drawer -->
+      <section id="toc-drawer" class="reader-drawer" hidden>
+        <div class="drawer-head">
+          <strong>☰ Table of Contents</strong>
+          <button type="button" class="quiet-button" id="toc-close">Close</button>
+        </div>
+        <div id="toc-list" class="toc-list"></div>
+      </section>
+
+      <!-- Persistent Bookmarks Drawer -->
+      <section id="bookmarks-drawer" class="reader-drawer" hidden>
+        <div class="drawer-head">
+          <strong>🔖 Saved Bookmarks (Stored Permanently)</strong>
+          <button type="button" class="quiet-button" id="bm-close">Close</button>
+        </div>
+        <form id="bm-save-form" class="bm-form">
+          <input type="text" id="bm-note-input" placeholder="Optional note (e.g. Great dialogue, stopped before dinner)…" />
+          <button type="submit" class="action-button primary">＋ Bookmark Current Spot</button>
+        </form>
+        <div id="bookmarks-drawer-list" class="bm-list"></div>
+      </section>
+
+      <div class="reader-workspace">
+        <section class="reader-stage">
+          <div id="pdf-original-wrap" class="pdf-original-wrap" hidden>
+            <img id="pdf-original-img" alt="Original PDF page" />
+          </div>
+
+          <div class="book-card reader-page">
+            <div class="book-content" id="book-content" aria-label="Book content"></div>
+            <div id="epub-chapter-nav" class="epub-chapter-nav" hidden>
+              <button type="button" class="action-button" id="epub-chap-prev">← Previous Chapter</button>
+              <button type="button" class="action-button primary" id="epub-chap-next">Next Chapter →</button>
+            </div>
+            <section id="epub-parallel-drawer" class="epub-parallel-drawer" hidden></section>
+          </div>
+        </section>
+
+        <aside id="reader-inspector-col" class="side-column" hidden>
+          <section class="stats-card">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">COMPREHENSION</p>
+                <h2>This book</h2>
+              </div>
+              <strong class="comp-pct" id="coverage">0%</strong>
+            </div>
+            <div class="thin-track"><span id="coverage-bar"></span></div>
+            <div class="stat-grid">
+              <div class="stat-pill unique"><strong id="stat-unique">0</strong><span>Unique words</span></div>
+              <div class="stat-pill learning"><strong id="stat-seen">0</strong><span>Seen before</span></div>
+              <div class="stat-pill known"><strong id="stat-known">0</strong><span>Known</span></div>
+              <div class="stat-pill unknown"><strong id="stat-unknown">0</strong><span>Not seen yet</span></div>
+            </div>
+          </section>
+
+          <section class="lookup-card" id="lookup-card">
+            <div class="lookup-empty" id="lookup-empty">
+              <span class="tap-icon">✳</span>
+              <p class="eyebrow">DICTIONARY &amp; GRAMMAR</p>
+              <h2>Tap any word to explore</h2>
+              <p>Click a word for definitions, conjugations, de-inflection, Arabic roots, and instant sentence translation — or drag-select any phrase.</p>
+            </div>
+            <div id="lookup-result" hidden></div>
+          </section>
+        </aside>
+      </div>
+
+      <!-- Bottom audio read-along & page bar -->
+      <footer class="reader-audio-bar">
+        <div class="audio-progress-line"><span id="reader-scrubber-fill"></span></div>
+        <div class="audio-bar-inner">
+          <div class="audio-controls">
+            <button type="button" class="audio-btn" id="audio-prev-btn" title="Previous sentence">⏮</button>
+            <button type="button" class="audio-play-btn" id="audio-play-btn">▶ Listen</button>
+            <button type="button" class="audio-btn" id="audio-next-btn" title="Next sentence">⏭</button>
+            <button type="button" class="audio-speed-btn" id="audio-speed-btn" title="Change audio speed">0.92×</button>
+          </div>
+
+          <div class="page-controls">
+            <button type="button" class="page-button mark-known-btn" id="mark-page-known-btn" title="Mark all unclicked words on this page as Known (updates your vocabulary milestones &amp; book readiness)">✓ Mark Page Known</button>
+            <button type="button" class="page-button" id="page-prev-btn" hidden>← Prev</button>
+            <div class="page-jump-wrap" id="page-jump-wrap" hidden>
+              <span>Page</span>
+              <input type="number" id="page-jump-input" min="1" value="1" aria-label="Jump to page" />
+              <span id="page-total-label">/ 1</span>
+            </div>
+            <span class="reader-pct-pill" id="reader-pct-label">0%</span>
+            <button type="button" class="page-button" id="page-next-btn" hidden>Next →</button>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- VIEW 3: CONJUGATION & GRAMMAR LAB -->
+    <main id="view-lab" class="app-view single-view" hidden>
+      <div class="lab-card">
+        <div class="lab-top">
+          <div>
+            <p class="eyebrow">CONJUGATION &amp; GRAMMAR TEACHER</p>
+            <h1>Explore Verb Conjugations &amp; Drill Forms</h1>
+            <p class="subhead">Switch languages in the top bar for Spanish &amp; French moods &amp; tenses, Latin conjugations &amp; 5-declension tables, Japanese inflections, Arabic Form I–X tables, or Chinese aspect patterns.</p>
+          </div>
+          <button type="button" class="action-button primary" id="lab-start-drill">⚡ Start Conjugation Drill</button>
+        </div>
+        <form id="lab-search-form" class="lab-search-row">
+          <input type="text" id="lab-verb-input" placeholder="Enter a verb in base form…" />
+          <button type="submit" class="action-button primary">Conjugate</button>
+        </form>
+        <div id="lab-example-chips" class="example-chips"></div>
+        <section id="lab-drill-panel" class="drill-panel" hidden></section>
+        <section id="lab-result" class="lab-result"></section>
+      </div>
+    </main>
+
+    <!-- VIEW 4: WORD BANK & SENTENCE-MINED SRS -->
+    <main id="view-bank" class="app-view single-view" hidden>
+      <div class="bank-shell">
+        <div class="bank-top">
+          <div>
+            <p class="eyebrow">SENTENCE MINING &amp; SPACED REPETITION</p>
+            <h1>Your Word Bank <span class="count-badge" id="bank-count">0</span></h1>
+            <p class="subhead">Cards mined from your books keep their original sentence, translation, reading, and grammar notes.</p>
+          </div>
+          <div class="bank-top-actions">
+            <button type="button" class="action-button primary" id="start-review" disabled>▶ Review Due (<span id="bank-due-count">0</span>)</button>
+            <button type="button" class="export-button" id="export-anki">Export Rich Anki TSV ↗</button>
+          </div>
+        </div>
+        <section id="review-session" class="review-session" aria-live="polite" hidden>
+          <div class="review-top-row">
+            <p id="review-progress" class="review-progress"></p>
+            <button type="button" class="quiet-button" id="review-close">End session</button>
+          </div>
+          <div class="review-card-face">
+            <h2 id="review-prompt-word"></h2>
+            <p id="review-prompt-sentence" class="review-prompt-sentence"></p>
+            <button type="button" class="action-button" id="review-audio">🔊 Listen</button>
+          </div>
+          <button id="review-reveal" class="action-button primary" type="button">Reveal Answer</button>
+          <div id="review-answer" class="review-answer" hidden></div>
+          <div id="review-grades" class="review-grades" hidden>
+            <button type="button" class="grade-again" data-grade="again">Again · 10m</button>
+            <button type="button" class="grade-hard" data-grade="hard">Hard</button>
+            <button type="button" class="grade-good" data-grade="good">Good</button>
+            <button type="button" class="grade-easy" data-grade="easy">Easy</button>
+          </div>
+        </section>
+        <div class="bank-search-row">
+          <input type="search" id="bank-search" placeholder="Search saved words, readings, meanings, or sentences…" />
+        </div>
+        <div id="bank-list" class="bank-list"></div>
+      </div>
+    </main>
+
+    <!-- VIEW 5: IMMERSION MILESTONES & PROGRESS DASHBOARD -->
+    <main id="view-progress" class="app-view single-view" hidden>
+      <div id="dashboard-content" class="dashboard-stack"></div>
+    </main>
+
+    <!-- Floating word & selection popover -->
+    <div id="word-popover" class="word-popover" hidden role="dialog" aria-label="Word lookup"></div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settings-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Settings">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">PREFERENCES &amp; AI COACH</p>
+            <h2>Lingua Settings</h2>
+          </div>
+          <button type="button" class="icon-btn" id="settings-close">×</button>
+        </div>
+
+        <div class="settings-section">
+          <label class="settings-label">Reading Theme</label>
+          <div class="theme-picker" id="settings-themes">
+            <button type="button" data-theme-pick="paper">Warm Paper</button>
+            <button type="button" data-theme-pick="sepia">Sepia Book</button>
+            <button type="button" data-theme-pick="dark">Forest Dark</button>
+            <button type="button" data-theme-pick="midnight">Midnight</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <label class="settings-label" for="set-tts-voice">Human Neural Narrator Voice (<span id="set-voice-lang">Spanish</span>)</label>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <select id="set-tts-voice" style="flex:1;"></select>
+            <button type="button" class="action-button" id="set-voice-test">🔊 Sample</button>
+          </div>
+          <label class="settings-label" for="set-tts-rate">Narration Speed: <strong id="set-tts-val">0.85×</strong></label>
+          <input type="range" id="set-tts-rate" min="0.6" max="1.25" step="0.05" value="0.85" />
+        </div>
+
+        <div class="settings-section">
+          <label class="settings-label" for="set-ai-provider">Optional AI Grammar Coach (OpenAI or Gemini)</label>
+          <p class="settings-help">Free sentence translation and local linguistic analysis always work with no key. Add an optional key for deep AI coaching.</p>
+          <div class="settings-grid">
+            <select id="set-ai-provider">
+              <option value="auto">Auto (use backend env var if set)</option>
+              <option value="openai">OpenAI (GPT-4o-mini / GPT-4.1-mini)</option>
+              <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+              <option value="none">Disable AI Coach (local only)</option>
+            </select>
+            <input type="text" id="set-ai-model" placeholder="Model override (optional)" />
+          </div>
+          <input type="password" id="set-ai-key" class="settings-key-input" placeholder="Paste OpenAI or Gemini API key (stored only in your browser)" />
+        </div>
+
+        <div class="settings-section">
+          <label class="settings-label">Local Offline Dictionaries &amp; Storage</label>
+          <div id="settings-health">Checking backend…</div>
+        </div>
+
+        <div class="settings-section">
+          <label class="settings-label">App Updates (Live Workspace + Git)</label>
+          <p class="settings-help">Edits made in your Lingua folder load automatically on reload (F5) or restart. If you connect a GitHub remote, pull updates here:</p>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="action-button" id="settings-pull-updates">↻ Check for Updates (git pull)</button>
+            <button type="button" class="action-button" id="settings-restore-samples">📚 Restore Starter Stories</button>
+            <span id="settings-update-msg" class="health-note"></span>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="action-button primary" id="settings-save">Save Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
+    <script type="module" src="js/app.js?v=20261209-1"></script>
+  </body>
+</html>
